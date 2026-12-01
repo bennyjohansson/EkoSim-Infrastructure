@@ -55,3 +55,10 @@ for staging; `/opt/ekosim/.env` is outside it. GitHub SSH secrets are
 must come from independently authenticated GCP access, never an unverified scan.
 Older development/prod deployment helpers do not implement this approval contract
 and must not be used for the platform deployment.
+
+Neighbor checks retain all non-EkoSim listed container identities, including
+stopped workloads. The one pre-existing dead Financial Copilot Nginx metadata
+record is represented by its exact full ID/name/image/dead state even if Docker
+cannot inspect it. A new uninspectable object, a changed record, an unhealthy
+running neighbor or any baseline change still stops the release. This preserves
+that unrelated defect without claiming it is repaired or safe to start.
