@@ -94,7 +94,9 @@ no-retry behavior and outcome record are identical to the registry path.
 
 The adapter verifies archive bytes before loading, exact image IDs plus all
 source/component labels before Compose, and actual runtime image IDs/resources,
-private networks/ports and data mounts afterward. The environment file hash is
+private networks/ports and data mounts afterward. Actual private/gateway network
+internal flags, bridge drivers and exact endpoint full IDs are inspected; a
+foreign endpoint or a reused noninternal private network fails acceptance. The environment file hash is
 checked before preparation, immediately before Compose mutation and before the
 final release record. Root coordinates host operations; preparation or artifact
 publication alone is not live acceptance.

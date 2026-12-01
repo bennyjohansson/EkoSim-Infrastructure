@@ -84,6 +84,7 @@ jobs:
           }
           trap diagnose ERR
           docker compose -f infra/platform/compose.yml up -d --wait --wait-timeout 300
+          docker compose -f infra/platform/compose.yml config --format json | python3 infra/scripts/platform/verify_runtime.py
           curl -fsS http://127.0.0.1:8083/ready >/dev/null
           test "$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"PARAMETER":"TARGET_INFLATION","VALUE":0.02}' http://127.0.0.1:8083/ekosim/put/Bennyland)" = 401
           test "$(docker exec ekosim-postgres psql -U ekosim -d ekosim -Atc 'select count(*) from users')" = 0
