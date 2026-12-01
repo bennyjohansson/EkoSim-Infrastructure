@@ -77,6 +77,12 @@ jobs:
           export EKOSIM_API_IMAGE="ghcr.io/bennyjohansson/ekosim-api:$GITHUB_SHA"
           export EKOSIM_FRONTEND_IMAGE="ghcr.io/bennyjohansson/ekosim-frontend:$GITHUB_SHA"
           export EKOSIM_POSTGRES_IMAGE="ghcr.io/bennyjohansson/ekosim-postgres:$GITHUB_SHA"
+          diagnose() {
+            docker ps -a --format '{{.Names}}|{{.Status}}|{{.Ports}}'
+            docker inspect --format '{{json .NetworkSettings.Ports}}' ekosim-frontend || true
+            docker exec ekosim-frontend wget -q -O /dev/null http://127.0.0.1/ready || true
+          }
+          trap diagnose ERR
           docker compose -f infra/platform/compose.yml up -d --wait --wait-timeout 300
           curl -fsS http://127.0.0.1:8083/ready >/dev/null
           test "$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"PARAMETER":"TARGET_INFLATION","VALUE":0.02}' http://127.0.0.1:8083/ekosim/put/Bennyland)" = 401

@@ -30,7 +30,9 @@ if [[ ${release[8]} == initial ]]; then
     ! docker container inspect "$name" >/dev/null 2>&1 || fail 'initial activation found a pre-existing name'
   done
   ! docker volume inspect ekosim_postgres_data >/dev/null 2>&1 || fail 'initial activation found a pre-existing database'
-  ! docker network inspect ekosim_private >/dev/null 2>&1 || fail 'initial activation found a pre-existing private network'
+  for network in ekosim_private ekosim_gateway; do
+    ! docker network inspect "$network" >/dev/null 2>&1 || fail 'initial activation found a pre-existing app network'
+  done
   [[ -z $(ss -H -ltn 'sport = :8083') ]] || fail 'initial frontend port is already used'
 else
   current=()

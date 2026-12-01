@@ -34,12 +34,14 @@ class ContractTests(unittest.TestCase):
             env['EKOSIM_'+component+'_IMAGE']='ghcr.io/bennyjohansson/ekosim-'+component.lower()+'@sha256:'+'a'*64
         config=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'platform/compose.yml'),'config','--format','json'],env=env,text=True))
         verify(config)
-        for fault in ['port','auth','source','network']:
+        for fault in ['port','auth','source','network','private-egress','gateway-internal']:
             changed=copy.deepcopy(config)
             if fault=='port':changed['services']['api']['ports']=[{'target':3001,'published':'3001'}]
             if fault=='auth':changed['services']['api']['environment']['NODE_ENV']='development'
             if fault=='source':changed['services']['simulator']['volumes']=[{'source':'/tmp','target':'/app','type':'bind'}]
             if fault=='network':changed['networks']['private']['internal']=False
+            if fault=='private-egress':changed['services']['api']['networks']['gateway']={}
+            if fault=='gateway-internal':changed['networks']['gateway']['internal']=True
             with self.subTest(fault=fault),self.assertRaises(AssertionError):verify(changed)
 
     def test_complete_offline_manifest_binds_ids_and_archive(self):

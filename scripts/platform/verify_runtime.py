@@ -17,7 +17,7 @@ def verify(config, containers, images):
         assert host['Memory'] == int(desired['mem_limit']) and host['MemorySwap'] == int(desired['memswap_limit'])
         assert host['NanoCpus'] == int(float(desired['cpus'])*1e9) and host['PidsLimit'] == desired['pids_limit']
         assert host['LogConfig'] == {'Type':'json-file','Config':{'max-size':'10m','max-file':'3'}}
-        assert set(actual['NetworkSettings']['Networks']) == {'ekosim_private'}
+        assert set(actual['NetworkSettings']['Networks']) == ({'ekosim_private', 'ekosim_gateway'} if service == 'frontend' else {'ekosim_private'})
         if service == 'postgres':
             assert len(actual['Mounts']) == 1 and actual['Mounts'][0]['Name'] == 'ekosim_postgres_data'
             assert actual['Mounts'][0]['Destination'] == '/var/lib/postgresql/data'

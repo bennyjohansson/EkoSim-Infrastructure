@@ -79,7 +79,7 @@ services:
     image: ${EKOSIM_FRONTEND_IMAGE:?A reviewed frontend digest is required}
     container_name: ekosim-frontend
     ports: ["127.0.0.1:8083:80"]
-    networks: [private]
+    networks: [private, gateway]
     mem_limit: 64m
     memswap_limit: 64m
     cpus: 0.1
@@ -98,6 +98,9 @@ networks:
     name: ekosim_private
     driver: bridge
     internal: true
+  gateway:
+    name: ekosim_gateway
+    driver: bridge
 volumes:
   postgres_data:
     name: ekosim_postgres_data

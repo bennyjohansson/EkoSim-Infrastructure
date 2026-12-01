@@ -17,7 +17,7 @@ def verify(config, manifest=None):
         assert int(service['mem_limit']) > 0 and int(service['memswap_limit']) == int(service['mem_limit'])
         assert float(service['cpus']) > 0 and int(service['pids_limit']) > 0
         assert service['logging'] == {'driver':'json-file','options':{'max-size':'10m','max-file':'3'}}
-        assert set(service['networks']) == {'private'}
+        assert set(service['networks']) == ({'private', 'gateway'} if name == 'frontend' else {'private'})
         if name != 'frontend':
             assert not service.get('ports'), 'private service published'
         if name != 'postgres':
@@ -25,6 +25,7 @@ def verify(config, manifest=None):
     assert services['frontend']['ports'] == [{'mode':'ingress','host_ip':'127.0.0.1','target':80,'published':'8083','protocol':'tcp'}]
     assert config['volumes']['postgres_data']['name'] == 'ekosim_postgres_data'
     assert config['networks']['private']['name'] == 'ekosim_private' and config['networks']['private']['internal']
+    assert config['networks']['gateway']['name'] == 'ekosim_gateway' and not config['networks']['gateway'].get('internal', False)
     env = services['api']['environment']
     assert env['NODE_ENV'] == 'production' and env['DATABASE_TYPE'] == 'postgresql'
     assert env['CORS_ORIGIN'] == 'https://35.226.113.17:8443'
