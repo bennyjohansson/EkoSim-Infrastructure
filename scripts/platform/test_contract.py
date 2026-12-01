@@ -41,3 +41,28 @@ class ContractTests(unittest.TestCase):
             if fault=='source':changed['services']['simulator']['volumes']=[{'source':'/tmp','target':'/app','type':'bind'}]
             if fault=='network':changed['networks']['private']['internal']=False
             with self.subTest(fault=fault),self.assertRaises(AssertionError):verify(changed)
+
+    def test_complete_offline_manifest_binds_ids_and_archive(self):
+        offline = dict(self.manifest, archive_sha256='f'*64)
+        offline.update({component+'_image_id':'sha256:'+letter*64 for component,letter in zip(('engine','api','frontend','postgres'),'abcd')})
+        approval = 'APPROVE '+hashlib.sha256(json.dumps(offline,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        self.assertEqual(validate(json.dumps(offline),approval)[0],offline)
+        for field in ('archive_sha256','engine_image_id','api_image_id','frontend_image_id','postgres_image_id'):
+            missing = dict(offline); del missing[field]
+            with self.subTest(missing=field), self.assertRaises(ValueError):
+                validate(json.dumps(missing),approval)
+            changed = dict(offline); changed[field] = 'changed'
+            with self.subTest(changed=field), self.assertRaises(ValueError):
+                validate(json.dumps(changed),approval)
+
+    def test_offline_compose_accepts_only_bound_image_ids(self):
+        env=dict(os.environ,POSTGRES_PASSWORD='p'*40,JWT_SECRET='j'*40,SESSION_SECRET='s'*40)
+        manifest = {'archive_sha256':'f'*64}
+        for component,letter in zip(('engine','api','frontend','postgres'),'abcd'):
+            image_id = 'sha256:'+letter*64
+            manifest[component+'_image_id'] = image_id
+            env['EKOSIM_'+component.upper()+'_IMAGE'] = image_id
+        config=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'platform/compose.yml'),'config','--format','json'],env=env,text=True))
+        verify(config,manifest)
+        config['services']['api']['image']='sha256:'+'f'*64
+        with self.assertRaises(AssertionError):verify(config,manifest)

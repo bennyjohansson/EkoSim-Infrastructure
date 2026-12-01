@@ -46,6 +46,14 @@ stage=$1 approval=$2 canonical=$3 fingerprint=$4
 mapfile -t manifest < <(python3 "$stage/scripts/platform/release_manifest.py" "$stage/release.json" "$approval")
 [[ ${#manifest[@]} == 10 && ${manifest[9]} == "$fingerprint" ]] || fail 'protected manifest differs'
 hash=$(content_hash "$stage")
+archive_hash=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("archive_sha256", ""))' "$stage/release.json")
+if [[ -n $archive_hash ]]; then
+  archive="$stage/images.tar.gz"
+  [[ -f $archive && ! -L $archive && $(stat -c %u "$archive") == "$(id -u)" ]] || fail 'protected image archive owner/type differs'
+  archive_mode=$(stat -c %a "$archive")
+  (( (8#$archive_mode & 0022) == 0 )) || fail 'protected image archive is writable by another user'
+  [[ $(sha256sum "$archive" | cut -d ' ' -f1) == "$archive_hash" ]] || fail 'protected image archive hash differs'
+fi
 case $mode in
   start)
     exec 7>"$root/start.lock"
@@ -66,7 +74,11 @@ case $mode in
       install -d -m 700 "$stage/docker-config"
       launched=false
       trap 'if [[ $launched != true ]]; then rm -rf -- "$stage/docker-config"; fi' EXIT
-      docker --config "$stage/docker-config" login ghcr.io --username bennyjohansson --password-stdin >/dev/null
+      if [[ -n $archive_hash ]]; then
+        cat >/dev/null
+      else
+        docker --config "$stage/docker-config" login ghcr.io --username bennyjohansson --password-stdin >/dev/null
+      fi
       write_state "$stage/request.sha256" "$fingerprint"
       write_state "$stage/content.sha256" "$hash"
       write_state "$stage/canonical" "$canonical"

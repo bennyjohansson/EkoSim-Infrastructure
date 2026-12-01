@@ -62,3 +62,38 @@ record is represented by its exact full ID/name/image/dead state even if Docker
 cannot inspect it. A new uninspectable object, a changed record, an unhealthy
 running neighbor or any baseline change still stops the release. This preserves
 that unrelated defect without claiming it is repaired or safe to start.
+
+
+### Existing authenticated GCP access and offline images
+
+When repository-specific deployment SSH secrets are absent, the operator may
+use existing authenticated GCP/IAP SSH to stage and execute the same protected
+worker. This does not provision new credentials or weaken the owner/release
+approval. The successful main-push publish run produces the `offline-release-images`
+artifact containing `images.tar.gz` and `offline-images.json`. Its metadata binds
+the infrastructure/component commits, all four published registry digests, the
+four exact Docker image IDs, and the compressed archive SHA-256.
+
+Before staging, verify the exact publish run succeeded on the accepted main
+commit, the metadata matches its component source lock and published digest
+artifact, and the archive matches its SHA-256. Extend the ordinary release
+manifest with the complete set `archive_sha256`, `engine_image_id`, `api_image_id`,
+`frontend_image_id`, `postgres_image_id`; the existing canonical manifest hash
+and `APPROVE <sha256>` now bind those fields too. Partial archive fields fail.
+Do not hand-edit or relabel another image to satisfy these identities.
+
+Stage the accepted `platform` and `scripts/platform` git objects under a new
+root-owned mode-755 `/var/lib/ekosim-platform-releases/<numeric-run-id>` directory.
+Install `release.json` and `images.tar.gz` there as root-owned mode-600 regular
+files. Execute the staged `worker.sh start <stage> '<exact approval>' /opt/ekosim
+<manifest fingerprint>` through the existing authenticated GCP/IAP connection
+with stdin closed. Archive mode verifies the protected archive hash and needs no
+registry login. The detached worker, per-app lock, input fingerprint, failed-run
+no-retry behavior and outcome record are identical to the registry path.
+
+The adapter verifies archive bytes before loading, exact image IDs plus all
+source/component labels before Compose, and actual runtime image IDs/resources,
+private networks/ports and data mounts afterward. The environment file hash is
+checked before preparation, immediately before Compose mutation and before the
+final release record. Root coordinates host operations; preparation or artifact
+publication alone is not live acceptance.

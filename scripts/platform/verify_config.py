@@ -4,12 +4,15 @@ import re
 import sys
 
 
-def verify(config):
+def verify(config, manifest=None):
     services = config['services']
     assert set(services) == {'postgres', 'simulator', 'api', 'frontend'}
     expected = {'postgres':'postgres', 'simulator':'engine', 'api':'api', 'frontend':'frontend'}
     for name, service in services.items():
-        assert re.fullmatch(re.escape('ghcr.io/bennyjohansson/ekosim-' + expected[name]) + '@sha256:[a-f0-9]{64}', service['image']), 'image is mutable/foreign'
+        if manifest and 'archive_sha256' in manifest:
+            assert service['image'] == manifest[expected[name] + '_image_id'], 'offline image ID differs from approved manifest'
+        else:
+            assert re.fullmatch(re.escape('ghcr.io/bennyjohansson/ekosim-' + expected[name]) + '@sha256:[a-f0-9]{64}', service['image']), 'image is mutable/foreign'
         assert not service.get('build')
         assert int(service['mem_limit']) > 0 and int(service['memswap_limit']) == int(service['mem_limit'])
         assert float(service['cpus']) > 0 and int(service['pids_limit']) > 0
@@ -32,6 +35,7 @@ def verify(config):
 
 if __name__ == '__main__':
     try:
-        verify(json.load(sys.stdin))
+        manifest = json.load(open(sys.argv[1])) if len(sys.argv) == 2 else None
+        verify(json.load(sys.stdin), manifest)
     except (AssertionError, KeyError, TypeError, ValueError) as error:
         sys.exit('EkoSim production contract rejected: ' + str(error))
