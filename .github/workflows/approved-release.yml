@@ -1,0 +1,73 @@
+name: Approved EkoSim release
+on:
+  workflow_dispatch:
+    inputs:
+      release_json:
+        description: Exact reviewed release manifest JSON (infrastructure/component commits, digests, env hash, previous image identity)
+        type: string
+        required: true
+      approval:
+        description: APPROVE followed by SHA-256 of canonical sorted compact manifest JSON
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.actor == 'bennyjohansson' && github.triggering_actor == 'bennyjohansson'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RELEASE_JSON: ${{ inputs.release_json }}
+      RELEASE_APPROVAL: ${{ inputs.approval }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Validate exact manifest and successful image publication
+        run: |
+          printf '%s' "$RELEASE_JSON" > "$RUNNER_TEMP/release.json"
+          python3 scripts/platform/release_manifest.py "$RUNNER_TEMP/release.json" "$RELEASE_APPROVAL" > "$RUNNER_TEMP/release-values"
+          commit=$(sed -n '1p' "$RUNNER_TEMP/release-values")
+          git merge-base --is-ancestor "$commit" origin/main
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/runs?head_sha=$commit&branch=main&event=push&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')" -gt 0
+          git diff --quiet "$commit" HEAD -- scripts/platform .github/workflows/approved-release.yml platform
+      - name: Deploy exact approved release through protected staging
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SSH_KEY: ${{ secrets.GCP_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.GCP_SSH_KNOWN_HOSTS }}
+          VM_HOST: ${{ secrets.GCP_VM_HOST }}
+          VM_USER: ${{ secrets.GCP_VM_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          [[ "$VM_HOST" =~ ^[A-Za-z0-9.-]+$ && "$VM_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          commit=$(sed -n '1p' "$RUNNER_TEMP/release-values")
+          fingerprint=$(sed -n '10p' "$RUNNER_TEMP/release-values")
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/ekosim-release"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/ekosim-release" "$HOME/.ssh/known_hosts"
+          ssh_options=(-i "$HOME/.ssh/ekosim-release" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          remote="$VM_USER@$VM_HOST"
+          incoming="/tmp/ekosim-release-$GITHUB_RUN_ID.json"
+          cleanup() {
+            ssh "${ssh_options[@]}" "$remote" "rm -f -- '$incoming'" || true
+            rm -f -- "$HOME/.ssh/ekosim-release"
+          }
+          trap cleanup EXIT
+          scp "${ssh_options[@]}" "$RUNNER_TEMP/release.json" "$remote:$incoming"
+          # Stage reviewed git objects outside the canonical data directory.
+          stage="/var/lib/ekosim-platform-releases/$GITHUB_RUN_ID"
+          ssh "${ssh_options[@]}" "$remote" "set -eu; cd /opt/ekosim/repository; git fetch origin main >&2; git merge-base --is-ancestor '$commit' origin/main; sudo -n install -d -m 755 /var/lib/ekosim-platform-releases; if sudo -n test -d '$stage'; then sudo -n test -f '$stage/release.json'; else sudo -n mkdir -m 755 '$stage'; git archive '$commit' platform scripts/platform | sudo -n tar -x -C '$stage'; sudo -n install -m 600 '$incoming' '$stage/release.json'; fi"
+          # The worker validates/deduplicates protected inputs before login,
+          # detaches from SSH, and retains truthful outcome state on cancellation.
+          # Only the token crosses stdin; command arguments contain no secrets.
+          printf '%s' "$REGISTRY_TOKEN" | ssh "${ssh_options[@]}" "$remote" "cd /opt/ekosim/repository; sudo -n bash '$stage/scripts/platform/worker.sh' start '$stage' 'APPROVE $fingerprint' '/opt/ekosim' '$fingerprint'"

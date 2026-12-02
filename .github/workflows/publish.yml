@@ -1,0 +1,160 @@
+name: Test and publish pinned EkoSim release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ekosim-publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: infra}
+      - name: Validate exact source pins
+        id: sources
+        run: |
+          python3 - <<'PY'
+          import json,os,re
+          sources=json.load(open('infra/platform/sources.json'))
+          assert set(sources)=={'engine','web'}
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+            for key,value in sources.items():
+              assert re.fullmatch('[a-f0-9]{40}',value)
+              out.write(f'{key}={value}\n')
+          PY
+      - uses: actions/checkout@v5
+        with:
+          repository: bennyjohansson/ekosimProject
+          ref: ${{ steps.sources.outputs.engine }}
+          path: engine
+      - uses: actions/checkout@v5
+        with:
+          repository: bennyjohansson/EkosimWeb
+          ref: ${{ steps.sources.outputs.web }}
+          path: web
+      - name: Test exact source and release contracts
+        run: |
+          cd infra
+          python3 -m unittest discover -s scripts/platform -p 'test_*.py'
+          cd ../web/api
+          npm ci --ignore-scripts
+          node --test test/public-registration.test.js test/health.test.js
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build exact component images
+        env:
+          ENGINE_COMMIT: ${{ steps.sources.outputs.engine }}
+          WEB_COMMIT: ${{ steps.sources.outputs.web }}
+        run: |
+          set -euo pipefail
+          for component in engine api frontend postgres; do
+            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "io.ekosim.engine.commit=$ENGINE_COMMIT" \
+              --label "io.ekosim.web.commit=$WEB_COMMIT" \
+              --label "io.ekosim.component=$component" \
+              -f "infra/dockerfiles/platform-$component.Dockerfile" \
+              -t "ghcr.io/bennyjohansson/ekosim-$component:$GITHUB_SHA" .
+          done
+      - name: Run isolated full-stack readiness and auth checks
+        env:
+          POSTGRES_PASSWORD: synthetic-test-password
+          JWT_SECRET: synthetic-ci-jwt-secret-only-at-least-32-characters
+          SESSION_SECRET: synthetic-ci-session-secret-only-at-least-32-characters
+        run: |
+          set -euo pipefail
+          export EKOSIM_ENGINE_IMAGE="ghcr.io/bennyjohansson/ekosim-engine:$GITHUB_SHA"
+          export EKOSIM_API_IMAGE="ghcr.io/bennyjohansson/ekosim-api:$GITHUB_SHA"
+          export EKOSIM_FRONTEND_IMAGE="ghcr.io/bennyjohansson/ekosim-frontend:$GITHUB_SHA"
+          export EKOSIM_POSTGRES_IMAGE="ghcr.io/bennyjohansson/ekosim-postgres:$GITHUB_SHA"
+          diagnose() {
+            docker ps -a --format '{{.Names}}|{{.Status}}|{{.Ports}}'
+            docker inspect --format '{{json .NetworkSettings.Ports}}' ekosim-frontend || true
+            docker exec ekosim-frontend wget -q -O /dev/null http://127.0.0.1/ready || true
+          }
+          trap diagnose ERR
+          docker compose -f infra/platform/compose.yml up -d --wait --wait-timeout 300
+          docker compose -f infra/platform/compose.yml config --format json | python3 infra/scripts/platform/verify_runtime.py
+          curl -fsS http://127.0.0.1:8083/ready >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"PARAMETER":"TARGET_INFLATION","VALUE":0.02}' http://127.0.0.1:8083/ekosim/put/Bennyland)" = 401
+          test "$(docker exec ekosim-postgres psql -U ekosim -d ekosim -Atc 'select count(*) from users')" = 0
+          python3 infra/scripts/platform/smoke_auth.py http://127.0.0.1:8083
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null
+      - name: Publish main-only immutable images
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          printf '{' > release-images.json
+          separator=''
+          for component in engine api frontend postgres; do
+            image="ghcr.io/bennyjohansson/ekosim-$component"
+            docker push "$image:$GITHUB_SHA"
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")
+            [[ "$digest" == "$image@sha256:"* ]]
+            printf '%s"%s":"%s"' "$separator" "$component" "$digest" >> release-images.json
+            separator=','
+          done
+          printf '}\n' >> release-images.json
+          cat release-images.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare exact offline image transport
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir offline-release
+          images=()
+          for component in engine api frontend postgres; do
+            images+=("ghcr.io/bennyjohansson/ekosim-$component:$GITHUB_SHA")
+          done
+          docker save "${images[@]}" | gzip > offline-release/images.tar.gz
+          python3 - <<'PYTHON'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          source=json.load(open('infra/platform/sources.json'))
+          refs=json.load(open('release-images.json'))
+          result={'infra_commit':os.environ['GITHUB_SHA'],'engine_commit':source['engine'],'web_commit':source['web']}
+          for component in ('engine','api','frontend','postgres'):
+              result[component+'_image']=refs[component]
+              item=json.loads(subprocess.check_output(['docker','image','inspect','ghcr.io/bennyjohansson/ekosim-'+component+':'+os.environ['GITHUB_SHA']]))[0]
+              assert item['Config']['Labels']['io.ekosim.component']==component
+              result[component+'_image_id']=item['Id']
+          with open('offline-release/images.tar.gz','rb') as archive:
+              result['archive_sha256']=hashlib.file_digest(archive,'sha256').hexdigest()
+          Path('offline-release/offline-images.json').write_text(json.dumps(result,sort_keys=True)+'\n')
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: offline-release-images
+          path: offline-release/
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: immutable-release-images
+          path: release-images.json
+      - name: Stop only disposable CI stack
+        if: always()
+        env:
+          POSTGRES_PASSWORD: synthetic-test-password
+          JWT_SECRET: synthetic-ci-jwt-secret-only-at-least-32-characters
+          SESSION_SECRET: synthetic-ci-session-secret-only-at-least-32-characters
+          EKOSIM_ENGINE_IMAGE: ghcr.io/bennyjohansson/ekosim-engine:${{ github.sha }}
+          EKOSIM_API_IMAGE: ghcr.io/bennyjohansson/ekosim-api:${{ github.sha }}
+          EKOSIM_FRONTEND_IMAGE: ghcr.io/bennyjohansson/ekosim-frontend:${{ github.sha }}
+          EKOSIM_POSTGRES_IMAGE: ghcr.io/bennyjohansson/ekosim-postgres:${{ github.sha }}
+        run: docker compose -f infra/platform/compose.yml down -v

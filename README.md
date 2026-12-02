@@ -2,6 +2,15 @@
 
 **Docker Compose Orchestration & Deployment Configuration**
 
+## Current platform deployment
+
+For the independent shared-VM deployment, use [the pinned release contract](platform/README.md)
+and `platform/compose.yml`. Main pushes build/test/publish images only; the owner-only
+manual workflow deploys the exact reviewed manifest. The older Compose files and
+helper commands below are development/historical alternatives, not production
+approval paths. The new production path uses PostgreSQL only, private services,
+finite resources and a distinct HTTPS browser origin on port 8443.
+
 ## Overview
 
 This repository contains all infrastructure configuration for deploying the EkoSim platform. It orchestrates the C++ simulation engine, Node.js API server, Vue.js frontend, and PostgreSQL database using Docker Compose.

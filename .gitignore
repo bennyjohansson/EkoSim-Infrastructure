@@ -29,3 +29,7 @@ logs/
 *.tmp
 *.temp
 EkoWeb/
+
+# Python build artifacts
+__pycache__/
+*.py[cod]

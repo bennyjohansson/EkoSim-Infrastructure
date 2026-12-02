@@ -1,0 +1,106 @@
+name: ekosim
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+x-database: &database
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ekosim
+  POSTGRES_USER: ekosim
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Independent database password is required}
+services:
+  postgres:
+    image: ${EKOSIM_POSTGRES_IMAGE:?A reviewed PostgreSQL schema image digest is required}
+    container_name: ekosim-postgres
+    environment: *database
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [private]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.25
+    pids_limit: 128
+    logging: *logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ekosim -d ekosim"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  simulator:
+    image: ${EKOSIM_ENGINE_IMAGE:?A reviewed engine digest is required}
+    container_name: ekosim-backend
+    environment:
+      <<: *database
+      POSTGRES_CONNECT_TIMEOUT_MS: "5000"
+      POSTGRES_STATEMENT_TIMEOUT_MS: "10000"
+    networks: [private]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 64
+    logging: *logs
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    image: ${EKOSIM_API_IMAGE:?A reviewed API digest is required}
+    container_name: ekosim-api
+    environment:
+      <<: *database
+      NODE_ENV: production
+      PORT: "3001"
+      DATABASE_TYPE: postgresql
+      JWT_SECRET: ${JWT_SECRET:?Independent JWT signing secret is required}
+      SESSION_SECRET: ${SESSION_SECRET:?Independent session secret is required}
+      DEFAULT_TENANT_ID: default
+      TENANT_ISOLATION: single
+      CORS_ORIGIN: https://35.226.113.17:8443
+      SIMULATION_MAX_AGE_SECONDS: "300"
+    networks: [private]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.25
+    pids_limit: 128
+    logging: *logs
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/ready',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+  frontend:
+    image: ${EKOSIM_FRONTEND_IMAGE:?A reviewed frontend digest is required}
+    container_name: ekosim-frontend
+    ports: ["127.0.0.1:8083:80"]
+    networks: [private, gateway]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.1
+    pids_limit: 64
+    logging: *logs
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+networks:
+  private:
+    name: ekosim_private
+    driver: bridge
+    internal: true
+  gateway:
+    name: ekosim_gateway
+    driver: bridge
+volumes:
+  postgres_data:
+    name: ekosim_postgres_data
