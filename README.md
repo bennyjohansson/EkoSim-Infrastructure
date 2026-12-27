@@ -9,7 +9,7 @@ and `platform/compose.yml`. Main pushes build/test/publish images only; the owne
 manual workflow deploys the exact reviewed manifest. The older Compose files and
 helper commands below are development/historical alternatives, not production
 approval paths. The new production path uses PostgreSQL only, private services,
-finite resources and a distinct HTTPS browser origin on port 8443.
+finite resources and its own HTTPS hostname.
 
 ## Overview
 

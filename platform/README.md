@@ -35,10 +35,11 @@ All services have finite memory/swap/CPU/PID limits and rotated logs. The simula
 API and PostgreSQL have no host publications and share only EkoSim's internal
 network. Only the frontend also joins an app-owned gateway network so Docker's
 host port mapping is reachable; no private service joins that network. The sole gateway is `127.0.0.1:8083`. The host's separately approved
-HTTPS listener uses `https://35.226.113.17:8443/ekosim-app/`, strips the prefix when
-proxying, and strips cookies so HomeApp cookies cannot be forwarded between ports.
-Port 8443 provides a distinct browser origin; never mount this app on HomeApp's
-443 origin. No new domain or paid infrastructure is required.
+HTTPS listener uses `https://ekosim.bennyjohansson.dev/ekosim-app/`, strips the prefix when
+proxying, and strips cookies so no other app's cookies reach EkoSim.
+Its own hostname provides a distinct browser origin; never mount this app on another
+app's hostname. The API accepts this one origin only, so logins from the earlier
+`https://35.226.113.17:8443` address are refused.
 
 Before activation, independently verify the exact image/config candidate,
 production JWT/auth and cross-country denial, persisted signup, simulation

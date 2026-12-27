@@ -58,7 +58,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?Independent session secret is required}
       DEFAULT_TENANT_ID: default
       TENANT_ISOLATION: single
-      CORS_ORIGIN: https://35.226.113.17:8443
+      CORS_ORIGIN: https://ekosim.bennyjohansson.dev
       SIMULATION_MAX_AGE_SECONDS: "300"
     networks: [private]
     mem_limit: 256m

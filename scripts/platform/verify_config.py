@@ -28,7 +28,7 @@ def verify(config, manifest=None):
     assert config['networks']['gateway']['name'] == 'ekosim_gateway' and not config['networks']['gateway'].get('internal', False)
     env = services['api']['environment']
     assert env['NODE_ENV'] == 'production' and env['DATABASE_TYPE'] == 'postgresql'
-    assert env['CORS_ORIGIN'] == 'https://35.226.113.17:8443'
+    assert env['CORS_ORIGIN'] == 'https://ekosim.bennyjohansson.dev'
     secrets = [env['JWT_SECRET'], env['SESSION_SECRET'], env['POSTGRES_PASSWORD']]
     assert all(len(secret) >= 32 and 'fallback' not in secret and 'change' not in secret for secret in secrets), 'production secrets missing/weak'
     assert len(set(secrets)) == 3, 'auth/database secrets must be distinct'
