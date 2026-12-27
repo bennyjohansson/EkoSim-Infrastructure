@@ -1,0 +1,63 @@
+name: Measure EkoSim isolation
+# About 25 minutes on a disposable machine. It never contacts the live server.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/isolation/**
+      - .github/workflows/isolation-test.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolation-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      POSTGRES_PASSWORD: synthetic-test-password
+      JWT_SECRET: synthetic-ci-jwt-secret-only-at-least-32-characters
+      SESSION_SECRET: synthetic-ci-session-secret-only-at-least-32-characters
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Load the latest released images
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow publish.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --name offline-release-images --dir images
+          test "$(sha256sum images/images.tar.gz | cut -d ' ' -f1)" = "$(jq -r .archive_sha256 images/offline-images.json)"
+          docker load --input images/images.tar.gz
+          commit=$(jq -r .infra_commit images/offline-images.json)
+          for component in engine api frontend postgres; do
+            echo "EKOSIM_${component^^}_IMAGE=ghcr.io/bennyjohansson/ekosim-$component:$commit" >> "$GITHUB_ENV"
+          done
+          echo "Images from $commit" >> "$GITHUB_STEP_SUMMARY"
+          rm images/images.tar.gz
+      - name: Start EkoSim with its production limits, and a neighbouring app
+        run: |
+          set -euo pipefail
+          docker compose -f platform/compose.yml up -d --wait --wait-timeout 300
+          docker compose -f scripts/isolation/neighbor.yml up -d --wait --wait-timeout 120
+          for attempt in {1..60}; do
+            curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null && curl -fsS http://127.0.0.1:8099/probe >/dev/null && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Measure
+        run: python3 scripts/isolation/measure.py
+      - name: Summary
+        if: always()
+        run: |
+          if [[ -f isolation-report.json ]]; then
+            { echo '```json'; cat isolation-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          docker ps -a --format '{{.Names}} {{.Status}}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolation-report
+          path: isolation-report.json
+          if-no-files-found: ignore
