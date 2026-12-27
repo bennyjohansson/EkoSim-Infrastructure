@@ -62,7 +62,7 @@ EkoSim-Infrastructure/
 
 ### `ekosim-frontend` (Port 3000)
 
-- **Image**: Node.js 20 Alpine
+- **Image**: Node.js 24 (Debian bookworm-slim)
 - **Purpose**: Serves Vue 3 frontend via Vite dev server
 - **Volumes**: Live code reload from `../EkoWeb/frontend`
 - **Environment**: `DOCKER_ENV=true` for container detection
@@ -70,7 +70,7 @@ EkoSim-Infrastructure/
 
 ### `ekosim-api` (Port 3001)
 
-- **Image**: Node.js 18 Alpine
+- **Image**: Node.js 24 (Debian bookworm-slim)
 - **Purpose**: Express API server with authentication and data proxy
 - **Volumes**:
   - Live code reload from `../EkoWeb/api`
