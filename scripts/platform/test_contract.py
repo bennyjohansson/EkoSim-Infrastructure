@@ -34,13 +34,15 @@ class ContractTests(unittest.TestCase):
             env['EKOSIM_'+component+'_IMAGE']='ghcr.io/bennyjohansson/ekosim-'+component.lower()+'@sha256:'+'a'*64
         config=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'platform/compose.yml'),'config','--format','json'],env=env,text=True))
         verify(config)
-        for fault in ['port','auth','source','network','private-egress','gateway-internal']:
+        for fault in ['port','auth','source','network','private-egress','gateway-internal','secret-login-key','private-jwk']:
             changed=copy.deepcopy(config)
             if fault=='port':changed['services']['api']['ports']=[{'target':3001,'published':'3001'}]
             if fault=='auth':changed['services']['api']['environment']['NODE_ENV']='development'
             if fault=='source':changed['services']['simulator']['volumes']=[{'source':'/tmp','target':'/app','type':'bind'}]
             if fault=='network':changed['networks']['private']['internal']=False
             if fault=='private-egress':changed['services']['api']['networks']['gateway']={}
+            if fault=='secret-login-key':changed['services']['api']['environment']['SHARED_LOGIN_PUBLISHABLE_KEY']='sb_secret_synthetic'
+            if fault=='private-jwk':changed['services']['api']['environment']['SHARED_LOGIN_JWKS']='{"keys":[{"kty":"EC","kid":"k","d":"synthetic"}]}'
             if fault=='gateway-internal':changed['networks']['gateway']['internal']=True
             with self.subTest(fault=fault),self.assertRaises(AssertionError):verify(changed)
 

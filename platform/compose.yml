@@ -59,6 +59,11 @@ services:
       DEFAULT_TENANT_ID: default
       TENANT_ISOLATION: single
       CORS_ORIGIN: https://ekosim.bennyjohansson.dev
+      # Shared Google login. All three are public values. The API has no internet access, so the
+      # signing key is copied from <url>/auth/v1/.well-known/jwks.json; update it if it is rotated.
+      SHARED_LOGIN_URL: https://sbrfugtllfiiznjjpffy.supabase.co
+      SHARED_LOGIN_PUBLISHABLE_KEY: sb_publishable_qQrJJSlG7NAirTbi6aNChw_uCpZUZSm
+      SHARED_LOGIN_JWKS: '{"keys":[{"alg":"ES256","crv":"P-256","kid":"52632184-df86-42a6-be49-5d6b8e0dfa5a","kty":"EC","use":"sig","x":"CHPTlJiPWbavctAl1KvsM3MNyBMXGtmjH2PWUr2jFzs","y":"E2ZggsVv56lDiMeksb97dqG_z2y3ekVB_VcCcky1g9A"}]}'
       SIMULATION_MAX_AGE_SECONDS: "300"
     networks: [private]
     mem_limit: 256m
