@@ -1,0 +1,30 @@
+# A stand-in for another platform app: an HTTP API with its own database and limits.
+name: neighbor
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: neighbor-db
+    environment: {POSTGRES_PASSWORD: synthetic-neighbor}
+    volumes: ["./neighbor.sql:/docker-entrypoint-initdb.d/neighbor.sql:ro"]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      retries: 30
+  api:
+    image: postgrest/postgrest:v12.2.3
+    container_name: neighbor-api
+    environment:
+      PGRST_DB_URI: postgres://postgres:synthetic-neighbor@db:5432/postgres
+      PGRST_DB_ANON_ROLE: postgres
+      PGRST_DB_SCHEMAS: public
+    ports: ["127.0.0.1:8099:3000"]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 128
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
