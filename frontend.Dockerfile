@@ -1,5 +1,5 @@
 # Vue.js Frontend Dockerfile
-FROM node:20-alpine as build
+FROM node:24-bookworm-slim as build
 
 WORKDIR /app
 
