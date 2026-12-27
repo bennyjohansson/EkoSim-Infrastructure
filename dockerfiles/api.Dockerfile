@@ -1,8 +1,8 @@
-# Use Node 18 for compatibility
-FROM node:18-alpine
+# Legacy standalone API build; keep it on the supported Web Node runtime.
+FROM node:24-bookworm-slim
 
 # Install build dependencies for native modules
-RUN apk add --no-cache python3 make g++ sqlite curl
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ sqlite3 curl && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
 WORKDIR /app
@@ -20,8 +20,8 @@ COPY api/ ./
 RUN mkdir -p /app/data && chmod 755 /app/data
 
 # Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-  adduser -S nodejs -u 1001 && \
+RUN groupadd --gid 1001 nodejs && \
+  useradd --uid 1001 --gid nodejs --no-create-home nodejs && \
   chown -R nodejs:nodejs /app
 
 USER nodejs

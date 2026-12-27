@@ -1,5 +1,5 @@
 # Development Frontend Dockerfile for Vue 3 + TypeScript
-FROM node:20-alpine
+FROM node:24-bookworm-slim
 
 WORKDIR /app
 

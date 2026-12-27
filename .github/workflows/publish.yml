@@ -39,13 +39,15 @@ jobs:
           repository: bennyjohansson/EkosimWeb
           ref: ${{ steps.sources.outputs.web }}
           path: web
+      - uses: actions/setup-node@v4
+        with: {node-version: '24.24.0'}
       - name: Test exact source and release contracts
         run: |
           cd infra
           python3 -m unittest discover -s scripts/platform -p 'test_*.py'
           cd ../web/api
-          npm ci --ignore-scripts
-          node --test test/public-registration.test.js test/health.test.js
+          npm ci
+          npm test
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -66,6 +68,21 @@ jobs:
               -f "infra/dockerfiles/platform-$component.Dockerfile" \
               -t "ghcr.io/bennyjohansson/ekosim-$component:$GITHUB_SHA" .
           done
+      - name: Check the actual API image runtime
+        run: |
+          set -euo pipefail
+          image="ghcr.io/bennyjohansson/ekosim-api:$GITHUB_SHA"
+          test "$(docker run --rm --entrypoint id "$image" -u)" != 0
+          docker run --rm "$image" node -e "
+            if (process.versions.node.split('.')[0] !== '24') throw new Error('unexpected Node ' + process.version);
+            const sqlite3 = require('sqlite3'); const db = new sqlite3.Database(':memory:');
+            db.get('select 41 + 1 as n', (error, row) => {
+              if (error || row.n !== 42) throw error || new Error('native SQLite failed');
+              console.log('Node ' + process.version + ' and native SQLite load');
+            });"
+          if docker run --rm -e DATABASE_TYPE=sqlite "$image"; then
+            echo 'API started without PostgreSQL mode' >&2; exit 1
+          fi
       - name: Run isolated full-stack readiness and auth checks
         env:
           POSTGRES_PASSWORD: synthetic-test-password
@@ -94,6 +111,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null
+          python3 infra/scripts/platform/smoke_writes.py http://127.0.0.1:8083
       - name: Publish main-only immutable images
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |

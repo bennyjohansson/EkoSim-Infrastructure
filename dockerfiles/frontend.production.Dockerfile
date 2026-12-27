@@ -1,5 +1,5 @@
 # Production Frontend Dockerfile with Nginx
-FROM node:20-alpine AS builder
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
