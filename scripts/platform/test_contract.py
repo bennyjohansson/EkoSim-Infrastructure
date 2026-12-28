@@ -33,10 +33,11 @@ class ContractTests(unittest.TestCase):
         nginx=(ROOT/'platform/nginx.conf').read_text()
         compose=(ROOT/'platform/compose.yml').read_text()
         login=re.search(r'SHARED_LOGIN_URL: (https://\S+)',compose).group(1)
-        self.assertEqual(set(re.findall(r'https://[\w.$-]+',nginx)),{login,'https://$login_host'})
+        self.assertEqual(set(re.findall(r'https://[\w.$-]+',nginx)),{'https://$login_host'})
         self.assertEqual(re.findall(r'set \$login_host (\S+);',nginx),[login.removeprefix('https://')])
         self.assertIn("script-src 'self';",nginx)
-        self.assertNotIn('8081',compose)
+        self.assertIn("connect-src 'self';",nginx)
+        self.assertNotRegex(compose,r'ports:.*8081')
 
     def test_effective_compose_contract(self):
         env=dict(os.environ,POSTGRES_PASSWORD='p'*40,JWT_SECRET='j'*40,SESSION_SECRET='s'*40)

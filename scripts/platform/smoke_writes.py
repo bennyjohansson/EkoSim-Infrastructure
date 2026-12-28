@@ -17,6 +17,7 @@ def request(base, path, body=None, method='POST', token=None):
     data = None if body is None else json.dumps(body).encode()
     try:
         with urlopen(Request(base + path, data=data, headers=headers, method=method), timeout=20) as response:
+            request.cookies = response.headers.get_all('Set-Cookie') or []
             return response.status, response.read().decode()
     except HTTPError as error:
         return error.code, error.read().decode()
@@ -33,7 +34,7 @@ def main(base):
             'password': secrets.token_urlsafe(24), 'assignedCountry': 'Bennyland'}
     code, body = request(base, '/api/auth/register', user)
     assert code == 201, 'ordinary registration failed'
-    token = json.loads(body)['data']['token']
+    token = next(c for c in request.cookies if c.startswith('ekosim_session=')).split(';')[0].split('=', 1)[1]
 
     write = {'PARAMETER': 'CI_SYNTHETIC', 'VALUE': 0.125}
     code, body = request(base, '/ekosim/put/Bennyland', write, 'PUT', token)

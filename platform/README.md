@@ -36,7 +36,7 @@ API and PostgreSQL have no host publications and share only EkoSim's internal
 network. Only the frontend also joins an app-owned gateway network so Docker's
 host port mapping is reachable; no private service joins that network. The sole gateway is `127.0.0.1:8083`. The host's separately approved
 HTTPS listener uses `https://ekosim.bennyjohansson.dev/ekosim-app/`, strips the prefix when
-proxying, and strips cookies so no other app's cookies reach EkoSim.
+proxying, and passes only EkoSim's own session and login cookies.
 Its own hostname provides a distinct browser origin; never mount this app on another
 app's hostname. The API accepts this one origin only, so logins from the earlier
 `https://35.226.113.17:8443` address are refused.
