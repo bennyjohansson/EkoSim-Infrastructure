@@ -33,6 +33,7 @@ def verify(config, manifest=None):
     assert env['SHARED_LOGIN_PUBLISHABLE_KEY'].startswith('sb_publishable_'), 'shared login key must be publishable'
     keys = json.loads(env['SHARED_LOGIN_JWKS'])['keys']
     assert keys and all(key['kty'] == 'EC' and key['kid'] and 'd' not in key for key in keys), 'shared login keys must be public'
+    assert env['TRUSTED_PROXY_HOPS'] == '2', 'login limit would not count real visitors'
     secrets = [env['JWT_SECRET'], env['SESSION_SECRET'], env['POSTGRES_PASSWORD']]
     assert all(len(secret) >= 32 and 'fallback' not in secret and 'change' not in secret for secret in secrets), 'production secrets missing/weak'
     assert len(set(secrets)) == 3, 'auth/database secrets must be distinct'

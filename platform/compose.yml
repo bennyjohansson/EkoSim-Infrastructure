@@ -64,6 +64,8 @@ services:
       SHARED_LOGIN_URL: https://sbrfugtllfiiznjjpffy.supabase.co
       SHARED_LOGIN_PUBLISHABLE_KEY: sb_publishable_qQrJJSlG7NAirTbi6aNChw_uCpZUZSm
       SHARED_LOGIN_JWKS: '{"keys":[{"alg":"ES256","crv":"P-256","kid":"52632184-df86-42a6-be49-5d6b8e0dfa5a","kty":"EC","use":"sig","x":"CHPTlJiPWbavctAl1KvsM3MNyBMXGtmjH2PWUr2jFzs","y":"E2ZggsVv56lDiMeksb97dqG_z2y3ekVB_VcCcky1g9A"}]}'
+      # The host's Nginx and the frontend container both add to X-Forwarded-For.
+      TRUSTED_PROXY_HOPS: "2"
       SIMULATION_MAX_AGE_SECONDS: "300"
     networks: [private]
     mem_limit: 256m
