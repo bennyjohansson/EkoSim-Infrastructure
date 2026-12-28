@@ -26,6 +26,9 @@ def verify(config, manifest=None):
     assert config['volumes']['postgres_data']['name'] == 'ekosim_postgres_data'
     assert config['networks']['private']['name'] == 'ekosim_private' and config['networks']['private']['internal']
     assert config['networks']['gateway']['name'] == 'ekosim_gateway' and not config['networks']['gateway'].get('internal', False)
+    assert services['simulator']['environment']['SIMULATION_IDLE_SECONDS'] == '900', 'simulation must pause when unused'
+    for name in ('postgres', 'api', 'frontend'):
+        assert services[name]['healthcheck']['interval'] == '30s', 'frequent health checks keep Docker busy'
     env = services['api']['environment']
     assert env['NODE_ENV'] == 'production' and env['DATABASE_TYPE'] == 'postgresql'
     assert env['CORS_ORIGIN'] == 'https://ekosim.bennyjohansson.dev'
