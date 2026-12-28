@@ -4,6 +4,13 @@ x-logs: &logs
   options:
     max-size: "10m"
     max-file: "3"
+# Often only while starting: every check starts a process, and 5 seconds kept Docker busy.
+x-health: &health
+  interval: 30s
+  start_period: 300s
+  start_interval: 5s
+  timeout: 5s
+  retries: 3
 x-database: &database
   POSTGRES_HOST: postgres
   POSTGRES_PORT: "5432"
@@ -26,10 +33,8 @@ services:
     logging: *logs
     restart: unless-stopped
     healthcheck:
+      <<: *health
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ekosim -d ekosim"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
   simulator:
     image: ${EKOSIM_ENGINE_IMAGE:?A reviewed engine digest is required}
     container_name: ekosim-backend
@@ -37,6 +42,8 @@ services:
       <<: *database
       POSTGRES_CONNECT_TIMEOUT_MS: "5000"
       POSTGRES_STATEMENT_TIMEOUT_MS: "10000"
+      # Pause when no logged-in person has used EkoSim for 15 minutes.
+      SIMULATION_IDLE_SECONDS: "900"
     networks: [private]
     mem_limit: 384m
     memswap_limit: 384m
@@ -80,11 +87,8 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:
+      <<: *health
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/ready',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-      start_period: 15s
   frontend:
     image: ${EKOSIM_FRONTEND_IMAGE:?A reviewed frontend digest is required}
     container_name: ekosim-frontend
@@ -99,10 +103,8 @@ services:
     depends_on:
       api: {condition: service_healthy}
     healthcheck:
+      <<: *health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
 networks:
   private:
     name: ekosim_private

@@ -111,6 +111,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null
+          python3 infra/scripts/platform/smoke_pause.py http://127.0.0.1:8083
           python3 infra/scripts/platform/smoke_writes.py http://127.0.0.1:8083
           curl -fsSI http://127.0.0.1:8083/ | grep -i "^content-security-policy: default-src 'self'"
           docker exec ekosim-api node -e "

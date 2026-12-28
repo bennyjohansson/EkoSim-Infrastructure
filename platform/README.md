@@ -31,6 +31,10 @@ EkoSim and must be distinct random values of at least 32 characters in a root-ow
 mode-600 `/opt/ekosim/.env`. No email sending flow is introduced. There is no
 SQLite persistence or cross-application authentication dependency.
 
+The simulation pauses when no logged-in person has used EkoSim for 15 minutes
+(`SIMULATION_IDLE_SECONDS`) and continues within seconds of the next use.
+`/health/simulation` then reports `paused` with 200.
+
 All services have finite memory/swap/CPU/PID limits and rotated logs. The simulator,
 API and PostgreSQL have no host publications and share only EkoSim's internal
 network. Only the frontend also joins an app-owned gateway network so Docker's
