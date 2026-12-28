@@ -30,9 +30,12 @@ def verify(config, manifest=None):
     assert env['NODE_ENV'] == 'production' and env['DATABASE_TYPE'] == 'postgresql'
     assert env['CORS_ORIGIN'] == 'https://ekosim.bennyjohansson.dev'
     assert re.fullmatch(r'https://[a-z]{20}\.supabase\.co', env['SHARED_LOGIN_URL']), 'unexpected shared login address'
+    assert env['SHARED_LOGIN_TOKEN_URL'] == 'http://ekosim-frontend:8081/auth/v1/token', 'login exchange must use the narrow path'
+    assert env['PUBLIC_BASE_URL'] == env['CORS_ORIGIN'] + '/ekosim-app', 'public address and origin differ'
     assert env['SHARED_LOGIN_PUBLISHABLE_KEY'].startswith('sb_publishable_'), 'shared login key must be publishable'
     keys = json.loads(env['SHARED_LOGIN_JWKS'])['keys']
     assert keys and all(key['kty'] == 'EC' and key['kid'] and 'd' not in key for key in keys), 'shared login keys must be public'
+    assert env['TRUSTED_PROXY_HOPS'] == '2', 'login limit would not count real visitors'
     secrets = [env['JWT_SECRET'], env['SESSION_SECRET'], env['POSTGRES_PASSWORD']]
     assert all(len(secret) >= 32 and 'fallback' not in secret and 'change' not in secret for secret in secrets), 'production secrets missing/weak'
     assert len(set(secrets)) == 3, 'auth/database secrets must be distinct'

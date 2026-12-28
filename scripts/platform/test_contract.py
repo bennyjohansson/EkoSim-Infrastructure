@@ -1,3 +1,4 @@
+import re
 import copy
 import hashlib
 import json
@@ -28,6 +29,16 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn('password_hash',seed)
         dockerfile=(ROOT/'dockerfiles/platform-postgres.Dockerfile').read_text()
         self.assertIn('003_production_seed.sql /docker-entrypoint-initdb.d/003_seed_data.sql',dockerfile)
+    def test_nginx_allows_only_the_login_project(self):
+        nginx=(ROOT/'platform/nginx.conf').read_text()
+        compose=(ROOT/'platform/compose.yml').read_text()
+        login=re.search(r'SHARED_LOGIN_URL: (https://\S+)',compose).group(1)
+        self.assertEqual(set(re.findall(r'https://[\w.$-]+',nginx)),{'https://$login_host'})
+        self.assertEqual(re.findall(r'set \$login_host (\S+);',nginx),[login.removeprefix('https://')])
+        self.assertIn("script-src 'self';",nginx)
+        self.assertIn("connect-src 'self';",nginx)
+        self.assertNotRegex(compose,r'ports:.*8081')
+
     def test_effective_compose_contract(self):
         env=dict(os.environ,POSTGRES_PASSWORD='p'*40,JWT_SECRET='j'*40,SESSION_SECRET='s'*40)
         for component in ['ENGINE','API','FRONTEND','POSTGRES']:

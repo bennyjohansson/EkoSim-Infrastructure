@@ -112,6 +112,14 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8083/health/simulation >/dev/null
           python3 infra/scripts/platform/smoke_writes.py http://127.0.0.1:8083
+          curl -fsSI http://127.0.0.1:8083/ | grep -i "^content-security-policy: default-src 'self'"
+          docker exec ekosim-api node -e "
+            const status = (path) => fetch('http://ekosim-frontend:8081' + path).then((r) => r.status);
+            Promise.all([status('/auth/v1/token'), status('/auth/v1/user'), status('/')]).then((found) => {
+              if (String(found) !== '403,404,404') throw new Error('login path allows ' + found);
+              return fetch('https://example.com').then(() => { throw new Error('API has internet access'); },
+                () => console.log('API reaches only the login path'));
+            });"
       - name: Publish main-only immutable images
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
